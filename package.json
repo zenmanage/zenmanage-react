@@ -98,5 +98,8 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
+  },
+  "overrides": {
+    "@typescript/native": "$@typescript/native"
   }
 }
