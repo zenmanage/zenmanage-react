@@ -16,8 +16,10 @@ function toError(error: unknown): Error {
 }
 
 function coerceValue<T extends FlagValue>(flag: Flag, defaultValue: T): WidenFlagValue<T> {
+  // `isEnabled()`, not `asBool()`: `asBool()` is `true` for every string, number, and json flag,
+  // so a flag of the wrong type would switch gated UI on.
   if (typeof defaultValue === 'boolean') {
-    return flag.asBool() as WidenFlagValue<T>;
+    return flag.isEnabled() as WidenFlagValue<T>;
   }
 
   if (typeof defaultValue === 'number') {

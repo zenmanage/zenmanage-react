@@ -6,7 +6,7 @@ import { FlagsProvider } from '../src/FlagsProvider';
 import type { FlagsProviderProps } from '../src/types';
 
 export interface MockFlag {
-  asBool: () => boolean;
+  isEnabled: () => boolean;
   asString: () => string;
   asNumber: () => number;
   asJson: () => unknown;
@@ -49,9 +49,9 @@ export function createMockFlag(value: FlagValue): MockFlag {
   const isJson = typeof value === 'object' && value !== null;
 
   return {
-    asBool: () => (isJson ? true : Boolean(value)),
-    asString: () => (isJson ? '' : String(value)),
-    asNumber: () => (isJson ? 0 : Number(value)),
+    isEnabled: () => value === true,
+    asString: () => (typeof value === 'string' ? value : ''),
+    asNumber: () => (typeof value === 'number' ? value : 0),
     asJson: () => (isJson ? value : {}),
     getValue: () => value,
   };

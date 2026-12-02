@@ -25,7 +25,7 @@ This package extends [`@zenmanage/sdk`](https://www.npmjs.com/package/@zenmanage
 npm install @zenmanage/react @zenmanage/sdk react
 ```
 
-Requires React 18.2 or newer (React 19 works too) and `@zenmanage/sdk` 3.5 or newer.
+Requires React 18.2 or newer (React 19 works too) and `@zenmanage/sdk` 4.0 or newer.
 
 ## Key Compatibility
 
@@ -110,6 +110,21 @@ const { value, flag, isLoading, error, refresh } = useFlag('checkout-v2', false)
 
 `useFlag('k', false).value` is typed `boolean`, and `useFlag('k', 'control').value` is `string`. Not the literals `false` and `'control'`.
 
+#### Reading a flag as a different type
+
+Each kind of default reads only its own flag type. Nothing is converted:
+
+| Type of default | Reads with    | A flag of any other type gives         |
+| --------------- | ------------- | -------------------------------------- |
+| boolean         | `isEnabled()` | `false`, even if the default is `true` |
+| string          | `asString()`  | `""`                                   |
+| number          | `asNumber()`  | `0`                                    |
+| object or array | `asJson()`    | `{}`                                   |
+
+Your default covers a flag that doesn't exist or can't be evaluated. It doesn't cover a flag of the wrong type. `useVariant()` on a boolean flag returns `""`, and a number default on a string flag holding `"42"` returns `0`.
+
+The `flag` returned by the hook is the SDK's own object. Note that its `asBool()` is `true` for every string, number, and json flag, whatever its value, so use `flag.isEnabled()` to ask whether a boolean flag is on.
+
 #### JSON flags
 
 Pass an object or array as the default to read a JSON flag. Type it with a generic when the default doesn't say enough:
@@ -144,7 +159,7 @@ export default withFlag('dashboard-v2', {
 
 ### `FlagGate`
 
-Declarative conditional rendering component.
+Declarative conditional rendering component. Like `withFlag`, it treats a flag that isn't a boolean as off, so with `invert` its children render.
 
 ```tsx
 <FlagGate flagKey="beta-chat" disabledFallback={<LegacyChat />}>

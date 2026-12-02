@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { FlagGate, FlagsProvider, useFlag, useVariant, withFlag } from '@zenmanage/react';
 
 interface MockFlag {
-  asBool: () => boolean;
+  isEnabled: () => boolean;
   asString: () => string;
   asNumber: () => number;
 }
@@ -19,6 +19,15 @@ interface MockClient {
   flags: () => MockFlagManager;
 }
 
+/** Answers like a real flag: each accessor only reads its own type. */
+function flagOf(value: boolean | string | number): MockFlag {
+  return {
+    isEnabled: () => value === true,
+    asString: () => (typeof value === 'string' ? value : ''),
+    asNumber: () => (typeof value === 'number' ? value : 0),
+  };
+}
+
 const manager: MockFlagManager = {
   withContext() {
     return this;
@@ -28,42 +37,14 @@ const manager: MockFlagManager = {
   },
   async single(key, defaultValue = false) {
     if (key === 'checkout-v2') {
-      return {
-        asBool: () => true,
-        asString: () => 'true',
-        asNumber: () => 1,
-      };
+      return flagOf(true);
     }
 
     if (key === 'checkout-variant') {
-      return {
-        asBool: () => true,
-        asString: () => 'one-page',
-        asNumber: () => 0,
-      };
+      return flagOf('one-page');
     }
 
-    if (typeof defaultValue === 'boolean') {
-      return {
-        asBool: () => defaultValue,
-        asString: () => String(defaultValue),
-        asNumber: () => Number(defaultValue),
-      };
-    }
-
-    if (typeof defaultValue === 'number') {
-      return {
-        asBool: () => Boolean(defaultValue),
-        asString: () => String(defaultValue),
-        asNumber: () => defaultValue,
-      };
-    }
-
-    return {
-      asBool: () => Boolean(defaultValue),
-      asString: () => String(defaultValue),
-      asNumber: () => 0,
-    };
+    return flagOf(defaultValue);
   },
   async all() {
     return [];
