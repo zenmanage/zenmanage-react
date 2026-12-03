@@ -1,9 +1,11 @@
 import type { PropsWithChildren, ReactElement } from 'react';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FlagsProvider } from '../src/FlagsProvider';
 import { useFlagsContext } from '../src/context';
+import { FlagGate } from '../src/FlagGate';
 import { useFlag, useVariant } from '../src/hooks';
+import { withFlag } from '../src/withFlag';
 
 // These tests run the hooks against the real @zenmanage/sdk (only the network is stubbed), so
 // they catch drift between this package and the SDK that the mock-based suites can't.
@@ -152,5 +154,118 @@ describe('hooks against the real @zenmanage/sdk', () => {
     });
 
     await waitFor(() => expect(result.current.value).toBe(true));
+  });
+});
+
+describe('reading a flag as a different type', () => {
+  const payload = [
+    flagPayload('on', 'boolean', { boolean: true }),
+    flagPayload('off', 'boolean', { boolean: false }),
+    flagPayload('word', 'string', { string: 'false' }),
+    flagPayload('empty', 'string', { string: '' }),
+    flagPayload('digits', 'string', { string: '42' }),
+    flagPayload('zero', 'number', { number: 0 }),
+    flagPayload('count', 'number', { number: 42 }),
+    flagPayload('ui', 'json', { json: { theme: 'dark' } }),
+  ];
+
+  it.each(['word', 'empty', 'digits', 'zero', 'count', 'ui'])(
+    'reads the %s flag as false through a boolean default, even a true one',
+    async (key) => {
+      stubRules(payload);
+
+      const { result } = renderHook(
+        () => ({ offByDefault: useFlag(key, false), onByDefault: useFlag(key, true) }),
+        { wrapper }
+      );
+      await waitFor(() => expect(result.current.onByDefault.isLoading).toBe(false));
+      await waitFor(() => expect(result.current.offByDefault.isLoading).toBe(false));
+
+      expect(result.current.offByDefault.value).toBe(false);
+      expect(result.current.onByDefault.value).toBe(false);
+      expect(result.current.onByDefault.error).toBeNull();
+    }
+  );
+
+  it('reads a boolean flag as its own value, whatever the default', async () => {
+    stubRules(payload);
+
+    const { result } = renderHook(() => ({ on: useFlag('on', false), off: useFlag('off', true) }), {
+      wrapper,
+    });
+    await waitFor(() => {
+      expect(result.current.on.isLoading).toBe(false);
+      expect(result.current.off.isLoading).toBe(false);
+    });
+
+    expect(result.current.on.value).toBe(true);
+    expect(result.current.off.value).toBe(false);
+  });
+
+  it('returns the boolean default for a flag that does not exist', async () => {
+    stubRules(payload);
+
+    const { result } = renderHook(
+      () => ({ on: useFlag('missing-on', true), off: useFlag('missing-off', false) }),
+      { wrapper }
+    );
+    await waitFor(() => {
+      expect(result.current.on.isLoading).toBe(false);
+      expect(result.current.off.isLoading).toBe(false);
+    });
+
+    expect(result.current.on.value).toBe(true);
+    expect(result.current.off.value).toBe(false);
+  });
+
+  it('returns "" or 0, not a converted value or the default, for string and number reads', async () => {
+    stubRules(payload);
+
+    const { result } = renderHook(
+      () => ({
+        variantOfBoolean: useVariant('on'),
+        stringOfNumber: useFlag('count', 'fallback'),
+        numberOfBoolean: useFlag('on', 7),
+        numberOfString: useFlag('digits', 7),
+      }),
+      { wrapper }
+    );
+    await waitFor(() => {
+      const states = Object.values(result.current);
+      expect(states.every((state) => !state.isLoading)).toBe(true);
+    });
+
+    expect(result.current.variantOfBoolean.variant).toBe('');
+    expect(result.current.stringOfNumber.value).toBe('');
+    expect(result.current.numberOfBoolean.value).toBe(0);
+    expect(result.current.numberOfString.value).toBe(0);
+  });
+
+  it('keeps FlagGate and withFlag closed for a flag that is not a boolean', async () => {
+    stubRules(payload);
+    const Gated = withFlag('zero', {
+      defaultValue: true,
+      disabledFallback: <span>hoc closed</span>,
+    })(() => <span>hoc open</span>);
+
+    render(
+      <FlagsProvider environmentToken="cli_test_client_key" enableUsageReporting={false}>
+        <FlagGate flagKey="count" defaultValue disabledFallback={<span>gate closed</span>}>
+          <span>gate open</span>
+        </FlagGate>
+        <Gated />
+        <FlagGate flagKey="word" invert>
+          <span>inverted gate open</span>
+        </FlagGate>
+      </FlagsProvider>
+    );
+
+    await waitFor(() => expect(screen.getByText('inverted gate open')).toBeTruthy());
+    await waitFor(() => {
+      expect(screen.getByText('gate closed')).toBeTruthy();
+      expect(screen.getByText('hoc closed')).toBeTruthy();
+    });
+    expect(screen.queryByText('gate open')).toBeNull();
+    expect(screen.queryByText('hoc open')).toBeNull();
   });
 });

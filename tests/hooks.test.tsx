@@ -47,9 +47,9 @@ describe('useFlag', () => {
     expect(result.current.value).toBe(false);
 
     manager.single.mockResolvedValueOnce({
-      asBool: () => true,
-      asString: () => 'true',
-      asNumber: () => 1,
+      isEnabled: () => true,
+      asString: () => '',
+      asNumber: () => 0,
       getValue: () => true,
     });
 
