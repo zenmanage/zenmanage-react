@@ -241,6 +241,20 @@ describe('reading a flag as a different type', () => {
     expect(result.current.numberOfString.value).toBe(0);
   });
 
+  it('gives an array default an array, whatever the flag holds', async () => {
+    stubRules([...payload, flagPayload('steps', 'json', { json: [1, 2] })]);
+
+    const { result } = renderHook(
+      () =>
+        ['on', 'word', 'count', 'ui', 'steps', 'missing'].map((key) => useFlag<number[]>(key, [9])),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.every((state) => !state.isLoading)).toBe(true));
+
+    expect(result.current.map((state) => state.value)).toEqual([[], [], [], [], [1, 2], [9]]);
+    expect(result.current.every((state) => state.error === null)).toBe(true);
+  });
+
   it('keeps FlagGate and withFlag closed for a flag that is not a boolean', async () => {
     stubRules(payload);
     const Gated = withFlag('zero', {

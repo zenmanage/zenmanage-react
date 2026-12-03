@@ -119,7 +119,10 @@ Each kind of default reads only its own flag type. Nothing is converted:
 | boolean         | `isEnabled()` | `false`, even if the default is `true` |
 | string          | `asString()`  | `""`                                   |
 | number          | `asNumber()`  | `0`                                    |
-| object or array | `asJson()`    | `{}`                                   |
+| object          | `asJson()`    | `{}`                                   |
+| array           | `asJson()`    | `[]`                                   |
+
+An array default always gives an array, so a JSON flag that holds an object reads as `[]` too.
 
 Your default covers a flag that doesn't exist or can't be evaluated. It doesn't cover a flag of the wrong type. `useVariant()` on a boolean flag returns `""`, and a number default on a string flag holding `"42"` returns `0`.
 

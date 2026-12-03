@@ -30,7 +30,15 @@ function coerceValue<T extends FlagValue>(flag: Flag, defaultValue: T): WidenFla
     return flag.asString() as WidenFlagValue<T>;
   }
 
-  return flag.asJson() as WidenFlagValue<T>;
+  const json = flag.asJson();
+
+  // `asJson()` gives `{}` for a flag without JSON, and a JSON flag may hold an object. Neither
+  // can stand in for an array: the caller is typed to get one and may call `map` on it.
+  if (Array.isArray(defaultValue) && !Array.isArray(json)) {
+    return [] as unknown as WidenFlagValue<T>;
+  }
+
+  return json as WidenFlagValue<T>;
 }
 
 /**
