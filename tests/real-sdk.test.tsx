@@ -255,6 +255,25 @@ describe('reading a flag as a different type', () => {
     expect(result.current.every((state) => state.error === null)).toBe(true);
   });
 
+  it('reads {} through an object default for a flag without JSON', async () => {
+    stubRules(payload);
+    const fallback = { theme: 'light' };
+
+    const { result } = renderHook(
+      () => ['on', 'word', 'count', 'ui', 'missing'].map((key) => useFlag(key, fallback)),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.every((state) => !state.isLoading)).toBe(true));
+
+    expect(result.current.map((state) => state.value)).toEqual([
+      {},
+      {},
+      {},
+      { theme: 'dark' },
+      fallback,
+    ]);
+  });
+
   it('keeps FlagGate and withFlag closed for a flag that is not a boolean', async () => {
     stubRules(payload);
     const Gated = withFlag('zero', {
