@@ -25,7 +25,7 @@ This package extends [`@zenmanage/sdk`](https://www.npmjs.com/package/@zenmanage
 npm install @zenmanage/react @zenmanage/sdk react
 ```
 
-Requires React 18.2 or newer (React 19 works too) and `@zenmanage/sdk` 4.0 or newer.
+Requires React 18.2 or newer (React 19 works too) and `@zenmanage/sdk` 4 or 5.
 
 ## Key Compatibility
 
