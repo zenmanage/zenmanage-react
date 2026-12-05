@@ -52,6 +52,34 @@ function useStableDefault<T extends FlagValue>(defaultValue: T): T {
   return useMemo(() => defaultValue, [signature]);
 }
 
+/**
+ * The default for a gate that named none: the provider's `defaults` entry for the key, else
+ * `false`. A default the caller named is kept, since `@zenmanage/sdk` ranks an inline default
+ * above the collection. Only a boolean `true` entry opens a gate, as with a flag.
+ */
+export function useGateDefault(key: string, defaultValue?: boolean): boolean {
+  const { defaults } = useFlagsContext();
+
+  return defaultValue ?? defaults?.get(key) === true;
+}
+
+/** Like `useGateDefault`, for a variant: an entry that isn't a string reads as `''`. */
+function useVariantDefault(key: string, defaultVariant?: string): string {
+  const { defaults } = useFlagsContext();
+
+  if (defaultVariant !== undefined) {
+    return defaultVariant;
+  }
+
+  const entry = defaults?.get(key);
+
+  if (entry === undefined) {
+    return 'control';
+  }
+
+  return typeof entry === 'string' ? entry : '';
+}
+
 export function useFlag<T extends FlagValue>(
   key: string,
   defaultValue: T
@@ -124,8 +152,8 @@ export function useFlag<T extends FlagValue>(
   };
 }
 
-export function useVariant(key: string, defaultVariant = 'control'): UseVariantResult {
-  const result = useFlag<string>(key, defaultVariant);
+export function useVariant(key: string, defaultVariant?: string): UseVariantResult {
+  const result = useFlag<string>(key, useVariantDefault(key, defaultVariant));
 
   return {
     key,

@@ -8,7 +8,7 @@ This package extends [`@zenmanage/sdk`](https://www.npmjs.com/package/@zenmanage
 
 - `FlagsProvider` for app-level initialization
 - `useFlag(key, defaultValue)`
-- `useVariant(key)`
+- `useVariant(key, defaultVariant?)`
 - `withFlag(key, options)`
 - `FlagGate` conditional rendering component
 
@@ -85,7 +85,7 @@ Props:
 - `cacheTtl?`: cache TTL in seconds
 - `enableUsageReporting?`: usage reporting toggle
 - `context?`: base `Context` to evaluate with
-- `defaults?`: `DefaultsCollection` fallback values
+- `defaults?`: `DefaultsCollection` fallback values, used by reads that don't name a default of their own. See [Provider Defaults](#provider-defaults)
 - `preload?`: preload all flags on mount (default: `true`)
 - `onError?`: preload/refresh error callback
 
@@ -139,9 +139,9 @@ const { value: steps } = useFlag<string[]>('onboarding-steps', []);
 
 Inline defaults are fine. They're compared by content, not identity.
 
-### `useVariant(key, defaultVariant = 'control')`
+### `useVariant(key, defaultVariant?)`
 
-Convenience hook for A/B variants.
+Convenience hook for A/B variants. Without a `defaultVariant`, the default is the [provider's `defaults`](#provider-defaults) entry for the key, or `'control'` if there is none.
 
 ```tsx
 const { variant } = useVariant('checkout-flow', 'control');
@@ -149,7 +149,7 @@ const { variant } = useVariant('checkout-flow', 'control');
 
 ### `withFlag(key, options)`
 
-Higher-order component for feature-gated rendering.
+Higher-order component for feature-gated rendering. Without a `defaultValue` option, the default is the [provider's `defaults`](#provider-defaults) entry for the key, or `false` if there is none.
 
 ```tsx
 const NewDashboard = () => <DashboardV2 />;
@@ -162,13 +162,43 @@ export default withFlag('dashboard-v2', {
 
 ### `FlagGate`
 
-Declarative conditional rendering component. Like `withFlag`, it treats a flag that isn't a boolean as off, so with `invert` its children render.
+Declarative conditional rendering component. It takes its default the same way `withFlag` does, from the `defaultValue` prop or the provider's `defaults`. Like `withFlag`, it treats a flag that isn't a boolean as off, so with `invert` its children render.
 
 ```tsx
 <FlagGate flagKey="beta-chat" disabledFallback={<LegacyChat />}>
   <BetaChat />
 </FlagGate>
 ```
+
+### Provider Defaults
+
+A default covers a flag that doesn't exist, or can't be loaded. You can name one on each read, or collect them on the provider:
+
+```tsx
+import { DefaultsCollection } from '@zenmanage/sdk';
+
+const defaults = DefaultsCollection.fromObject({
+  'checkout-flow': 'one-page',
+  'beta-chat': true,
+});
+
+<FlagsProvider environmentToken="cli_your_client_key_here" defaults={defaults}>
+  <App />
+</FlagsProvider>;
+```
+
+A default named on the read wins over the collection, as it does in `@zenmanage/sdk`:
+
+| Read                                     | Default for a missing flag               |
+| ---------------------------------------- | ---------------------------------------- |
+| `useFlag(key, defaultValue)`             | `defaultValue`, always                   |
+| `useVariant(key)`                        | the collection's entry, else `'control'` |
+| `useVariant(key, 'a')`                   | `'a'`                                    |
+| `FlagGate`, `withFlag` without a default | the collection's entry, else `false`     |
+| `FlagGate`, `withFlag` with a default    | the default you gave                     |
+| `useFlagsContext().manager.single(key)`  | the collection's entry, else it throws   |
+
+An entry is read like a flag of its own type: for `useVariant`, an entry that isn't a string reads as `""`, and only a boolean `true` entry opens `FlagGate` or `withFlag`.
 
 ### `useFlagsContext()`
 
@@ -222,7 +252,7 @@ function CheckoutExperience() {
 
 ### When The API Is Unreachable
 
-`@zenmanage/sdk` falls back to your defaults. Hooks resolve to the default you passed (or the one in `defaults`) with no error, so a flag outage doesn't take your UI down.
+`@zenmanage/sdk` falls back to your defaults. Hooks and components resolve to their default with no error, so a flag outage doesn't take your UI down. That's the default named on the read, or, for `useVariant`, `FlagGate` and `withFlag` without one, the entry in the provider's [`defaults`](#provider-defaults).
 
 `refresh()` is the exception. It throws, sets `error` on the provider and every hook, and calls `onError`, so you can show a retry:
 
