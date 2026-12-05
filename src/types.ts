@@ -31,6 +31,10 @@ export interface FlagsProviderProps extends PropsWithChildren {
   cacheTtl?: number;
   enableUsageReporting?: boolean;
   context?: Context;
+  /**
+   * Fallback values for reads that name no default of their own: `useVariant(key)`, and
+   * `FlagGate` or `withFlag` without `defaultValue`. `useFlag` always uses its own default.
+   */
   defaults?: DefaultsCollection;
   preload?: boolean;
   onError?: (error: Error) => void;
