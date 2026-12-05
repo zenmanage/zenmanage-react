@@ -1,5 +1,11 @@
 # @zenmanage/react
 
+## 3.0.1
+
+### Patch Changes
+
+- Updated the development dependencies `@changesets/cli` (3.0.3 to 3.1.0), `globals` (17.14.0 to 17.15.0) and `eslint-config-prettier` (10.1.8 to 10.1.9), and the transitive `minimatch` (11.0.9 to 11.0.10), which clears a low `minimatch` advisory in the development tree. These updates don't change the code or what you install.
+
 ## 3.0.0
 
 ### Major Changes
