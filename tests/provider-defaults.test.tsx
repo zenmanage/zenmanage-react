@@ -142,6 +142,25 @@ describe('provider defaults with useVariant', () => {
     }
   );
 
+  it.each<{ entry: FlagValue; enabled: boolean; number: number }>([
+    { entry: true, enabled: true, number: 0 },
+    { entry: 42, enabled: false, number: 42 },
+  ])(
+    'returns the flag the SDK builds from the entry $entry',
+    async ({ entry, enabled, number }) => {
+      stubRules();
+
+      const { result } = renderHook(() => useVariant('checkout'), {
+        wrapper: withDefaults({ checkout: entry }),
+      });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.variant).toBe('');
+      expect(result.current.flag?.isEnabled()).toBe(enabled);
+      expect(result.current.flag?.asNumber()).toBe(number);
+    }
+  );
+
   it('follows a change to the collection', async () => {
     stubRules();
     let entry = 'one-page';
@@ -211,6 +230,16 @@ describe.each(['FlagGate', 'withFlag'] as const)('provider defaults with %s', (k
 
     return <Wrapped />;
   }
+
+  it('shows nothing from the entry until the flags have loaded', async () => {
+    stubRules();
+
+    render(<Gate />, { wrapper: withDefaults({ chat: true }) });
+
+    expect(screen.queryByText('open')).toBeNull();
+    expect(screen.queryByText('closed')).toBeNull();
+    expect(await screen.findByText('open')).toBeDefined();
+  });
 
   it.each<{
     name: string;

@@ -1,5 +1,5 @@
 import type { ComponentType, ReactElement, ReactNode } from 'react';
-import { useFlag, useGateDefault } from './hooks';
+import { useGateFlag } from './hooks';
 import type { WithFlagOptions } from './types';
 
 function renderFallback(fallback: ReactNode): ReactElement | null {
@@ -18,7 +18,7 @@ export function withFlag<P extends object>(
 
   return function withFlagDecorator(WrappedComponent: ComponentType<P>): ComponentType<P> {
     function FlagWrappedComponent(props: P): ReactElement | null {
-      const { value, isLoading } = useFlag<boolean>(key, useGateDefault(key, defaultValue));
+      const { value, isLoading } = useGateFlag(key, defaultValue);
 
       if (isLoading) {
         return renderFallback(loadingFallback);

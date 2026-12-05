@@ -1,5 +1,5 @@
 import type { PropsWithChildren, ReactElement, ReactNode } from 'react';
-import { useFlag, useGateDefault } from './hooks';
+import { useGateFlag } from './hooks';
 
 export interface FlagGateProps extends PropsWithChildren {
   flagKey: string;
@@ -17,7 +17,7 @@ export function FlagGate({
   disabledFallback = null,
   children,
 }: FlagGateProps): ReactElement | null {
-  const { value, isLoading } = useFlag<boolean>(flagKey, useGateDefault(flagKey, defaultValue));
+  const { value, isLoading } = useGateFlag(flagKey, defaultValue);
 
   if (isLoading) {
     return loadingFallback ? <>{loadingFallback}</> : null;
