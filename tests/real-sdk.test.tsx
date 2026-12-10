@@ -346,3 +346,100 @@ describe('a failed rules load against the real @zenmanage/sdk', () => {
     expect(onError).toHaveBeenCalledTimes(1);
   }, 30_000);
 });
+
+describe('a rules load that a read triggers, against the real @zenmanage/sdk', () => {
+  function Wrapper(onError: (error: Error) => void, preload: boolean) {
+    return ({ children }: PropsWithChildren): ReactElement => (
+      <FlagsProvider
+        environmentToken="cli_test_client_key"
+        enableUsageReporting={false}
+        preload={preload}
+        onError={onError}
+      >
+        {children}
+      </FlagsProvider>
+    );
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reports a failed load with preload off, once, and the hook serves its default', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockImplementation(() =>
+          Promise.resolve(
+            new Response('{}', { status: 500, headers: { 'Content-Type': 'application/json' } })
+          )
+        )
+    );
+    const onError = vi.fn();
+
+    const { result } = renderHook(
+      () => ({
+        a: useFlag('checkout', 'fallback'),
+        b: useFlag('promo', 'other'),
+        provider: useFlagsContext(),
+      }),
+      { wrapper: Wrapper(onError, false) }
+    );
+
+    await waitFor(
+      () => expect(result.current.a.isLoading || result.current.b.isLoading).toBe(false),
+      {
+        timeout: 20_000,
+      }
+    );
+    await waitFor(() => expect(result.current.provider.error).toBeInstanceOf(Error));
+
+    expect(result.current.a.value).toBe('fallback');
+    expect(result.current.b.value).toBe('other');
+    expect(result.current.provider.isReady).toBe(true);
+    expect(onError).toHaveBeenCalledTimes(1);
+  }, 30_000);
+
+  it('reports a reload after cacheTtl that fails while the old rules are still served', async () => {
+    const onError = vi.fn();
+    stubRules([flagPayload('checkout', 'string', { string: 'one-page' })]);
+
+    const { result, rerender } = renderHook(
+      ({ flagKey }: { flagKey: string }) => ({
+        flag: useFlag(flagKey, 'fallback'),
+        provider: useFlagsContext(),
+      }),
+      { wrapper: Wrapper(onError, true), initialProps: { flagKey: 'checkout' } }
+    );
+    await waitFor(() => expect(result.current.flag.isLoading).toBe(false));
+    expect(result.current.flag.value).toBe('one-page');
+    expect(result.current.provider.error).toBeNull();
+
+    // cacheTtl passes, and the next read's reload fails
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 3601 * 1000);
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockImplementation(() =>
+          Promise.resolve(
+            new Response('{}', { status: 500, headers: { 'Content-Type': 'application/json' } })
+          )
+        )
+    );
+    rerender({ flagKey: 'checkout-2' });
+
+    await waitFor(() => expect(result.current.provider.error).toBeInstanceOf(Error), {
+      timeout: 20_000,
+    });
+    expect(result.current.provider.isReady).toBe(true);
+    expect(onError).toHaveBeenCalledTimes(1);
+
+    // The old rules are still served for a flag they hold
+    rerender({ flagKey: 'checkout' });
+    await waitFor(() => expect(result.current.flag.value).toBe('one-page'));
+    expect(onError).toHaveBeenCalledTimes(1);
+  }, 40_000);
+});

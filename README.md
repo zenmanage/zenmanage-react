@@ -254,9 +254,9 @@ function CheckoutExperience() {
 
 `@zenmanage/sdk` falls back to your defaults. Hooks and components resolve to their default, so a flag outage doesn't take your UI down. That's the default named on the read, or, for `useVariant`, `FlagGate` and `withFlag` without one, the entry in the provider's [`defaults`](#provider-defaults).
 
-The failed load is reported, not thrown. `error` is set on the provider and on every hook, `onError` is called once for that failure, loading ends, and `isReady` stays `false`. A later load that works clears `error`. This needs `@zenmanage/sdk` 5.2.0 or later: with an older release the defaults are served and the failure goes unreported.
+The failed load is reported, not thrown. `error` is set on the provider and on every hook, `onError` is called once for that failure, loading ends, and `isReady` stays `false`. This covers the preload, a load that a hook's first read makes when you turn `preload` off, and the reload that the next read makes after `cacheTtl` has passed. Only the preload sets `isReady` to `false`: a read that fails to load, or to reload, sets `error` and leaves `isReady` alone, because the hooks are already showing your defaults, or the old rules `@zenmanage/sdk` keeps serving. A later load that works clears `error` (and makes a provider whose preload failed ready). This needs `@zenmanage/sdk` 5.2.0 or later: with an older release the defaults are served and the failure goes unreported.
 
-`refresh()` also reports a failure that way, and in addition it throws, so you can show a retry:
+`refresh()` reports a failure the same way, and in addition it throws, so you can show a retry. It leaves `isReady` as it was, since the old rules are still served:
 
 ```tsx
 const { refresh, error } = useFlagsContext();

@@ -54,6 +54,11 @@ export interface FlagsContextValue {
   revision: number;
   /** Re-fetches rules from the API and re-evaluates every mounted hook. */
   refresh: () => Promise<void>;
+  /**
+   * Used by the hooks after a read, which can load the rules (with `preload` off, or once
+   * `cacheTtl` has passed). Reports a failed load the way the preload does. Not for app code.
+   */
+  checkLoadError: () => void;
 }
 
 export interface UseFlagResult<T extends FlagValue> {

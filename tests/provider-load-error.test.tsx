@@ -277,3 +277,157 @@ describe('FlagsProvider with a failed rules load', () => {
     expect(getByTestId('error').textContent).toBe('API answered 500');
   });
 });
+
+describe('FlagsProvider with a rules load that a read triggers', () => {
+  /** A manager whose `single()` makes the load, like the SDK's: it fails when `state.failNext` is set. */
+  function lazyManager() {
+    const { manager, state, client } = managerWithLoadError();
+    const control = { failNext: false, failure: new Error('API answered 500') };
+    manager.single.mockImplementation(async (_key: string, defaultValue?: unknown) => {
+      state.error = control.failNext ? control.failure : null;
+      return {
+        getValue: () => defaultValue,
+        isEnabled: () => defaultValue === true,
+        asString: () => String(defaultValue),
+        asNumber: () => Number(defaultValue),
+        asJson: () => defaultValue,
+      };
+    });
+
+    return { client, control, state };
+  }
+
+  function Reader({ flagKey }: { flagKey: string }): ReactElement {
+    const flag = useFlag(flagKey, 'fallback');
+
+    return <span data-testid={`value-${flagKey}`}>{flag.isLoading ? 'loading' : flag.value}</span>;
+  }
+
+  it('reports a failed load on the first read when preload is off, and keeps isReady', async () => {
+    const { client, control } = lazyManager();
+    control.failNext = true;
+    const onError = vi.fn();
+
+    const { getByTestId } = render(
+      <FlagsProvider client={client as never} preload={false} onError={onError}>
+        <Probe />
+        <Reader flagKey="checkout" />
+      </FlagsProvider>
+    );
+
+    await waitFor(() => expect(getByTestId('error').textContent).toBe('API answered 500'));
+    expect(getByTestId('value-checkout').textContent).toBe('fallback');
+    expect(getByTestId('ready').textContent).toBe('true');
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the failure once when several hooks read it', async () => {
+    const { client, control } = lazyManager();
+    control.failNext = true;
+    const onError = vi.fn();
+
+    const { getByTestId } = render(
+      <FlagsProvider client={client as never} preload={false} onError={onError}>
+        <Probe />
+        <Reader flagKey="a" />
+        <Reader flagKey="b" />
+        <Reader flagKey="c" />
+      </FlagsProvider>
+    );
+
+    await waitFor(() => expect(getByTestId('value-c').textContent).toBe('fallback'));
+    await waitFor(() => expect(getByTestId('error').textContent).toBe('API answered 500'));
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a reload that fails after the rules loaded, and clears when a later read works', async () => {
+    const { client, control } = lazyManager();
+    const onError = vi.fn();
+    const tree = (flagKey: string) => (
+      <FlagsProvider client={client as never} preload={false} onError={onError}>
+        <Probe />
+        <Reader flagKey={flagKey} />
+      </FlagsProvider>
+    );
+
+    const { rerender, getByTestId } = render(tree('a'));
+    await waitFor(() => expect(getByTestId('value-a').textContent).toBe('fallback'));
+    expect(getByTestId('error').textContent).toBe('none');
+
+    // cacheTtl passed and the reload this read triggers failed; the old rules are still served
+    control.failNext = true;
+    rerender(tree('b'));
+    await waitFor(() => expect(getByTestId('error').textContent).toBe('API answered 500'));
+    expect(getByTestId('ready').textContent).toBe('true');
+    expect(onError).toHaveBeenCalledTimes(1);
+
+    control.failNext = false;
+    rerender(tree('c'));
+    await waitFor(() => expect(getByTestId('error').textContent).toBe('none'));
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a second failure after a read that worked', async () => {
+    const { client, control } = lazyManager();
+    const onError = vi.fn();
+    const tree = (flagKey: string) => (
+      <FlagsProvider client={client as never} preload={false} onError={onError}>
+        <Probe />
+        <Reader flagKey={flagKey} />
+      </FlagsProvider>
+    );
+
+    control.failNext = true;
+    const { rerender, getByTestId } = render(tree('a'));
+    await waitFor(() => expect(getByTestId('error').textContent).toBe('API answered 500'));
+
+    control.failNext = false;
+    rerender(tree('b'));
+    await waitFor(() => expect(getByTestId('error').textContent).toBe('none'));
+
+    control.failNext = true;
+    control.failure = new Error('second failure');
+    rerender(tree('c'));
+    await waitFor(() => expect(getByTestId('error').textContent).toBe('second failure'));
+    expect(onError).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes the provider ready when a read loads the rules after a failed preload', async () => {
+    const { client, control, state } = lazyManager();
+    control.failNext = true;
+    state.error = control.failure;
+    const onError = vi.fn();
+    const tree = (flagKey: string) => (
+      <FlagsProvider client={client as never} onError={onError}>
+        <Probe />
+        <Reader flagKey={flagKey} />
+      </FlagsProvider>
+    );
+
+    const { rerender, getByTestId } = render(tree('a'));
+    await waitFor(() => expect(getByTestId('value-a').textContent).toBe('fallback'));
+    expect(getByTestId('ready').textContent).toBe('false');
+    expect(getByTestId('error').textContent).toBe('API answered 500');
+
+    control.failNext = false;
+    rerender(tree('b'));
+    await waitFor(() => expect(getByTestId('ready').textContent).toBe('true'));
+    expect(getByTestId('error').textContent).toBe('none');
+  });
+
+  it('reports nothing for reads with an SDK that has no getLoadError()', async () => {
+    const manager = createMockManager({ checkout: true });
+    const onError = vi.fn();
+
+    const { getByTestId } = render(
+      <FlagsProvider client={createMockClient(manager) as never} preload={false} onError={onError}>
+        <Probe />
+        <Reader flagKey="checkout" />
+      </FlagsProvider>
+    );
+
+    await waitFor(() => expect(getByTestId('value-checkout').textContent).not.toBe('loading'));
+    expect(getByTestId('error').textContent).toBe('none');
+    expect(onError).not.toHaveBeenCalled();
+  });
+});

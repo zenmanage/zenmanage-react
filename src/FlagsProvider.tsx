@@ -31,6 +31,10 @@ function readLoadError(manager: object): Error | null {
   return typeof getLoadError === 'function' ? (getLoadError.call(manager) ?? null) : null;
 }
 
+function supportsLoadError(manager: object): boolean {
+  return typeof (manager as { getLoadError?: unknown }).getLoadError === 'function';
+}
+
 function describeContext(context: Context | undefined): string {
   return context === undefined ? '' : JSON.stringify(context);
 }
@@ -153,11 +157,42 @@ export function FlagsProvider({
         revision: current.revision + 1,
       }));
     } catch (error) {
-      const resolvedError = toError(error);
+      // The SDK keeps the error of the failed refresh for `getLoadError()`. A value that isn't an
+      // `Error` is wrapped there, so use that object: the failure then isn't reported twice.
+      const resolvedError =
+        error instanceof Error ? error : (readLoadError(manager) ?? toError(error));
       reportError(resolvedError);
       setState((current) => ({ ...current, error: resolvedError }));
       throw resolvedError;
     }
+  }, [manager, reportError]);
+
+  // A read can load the rules: the first one with `preload` off, and the first one after
+  // `cacheTtl` has passed. That load fails the same way the preload does, without throwing, so
+  // the hooks ask after each read. A failure is reported once; a load that worked clears it. It
+  // sets `error` only: `isReady` stays as it was, because the hooks are already showing
+  // defaults, or the old rules the SDK keeps serving, and a failed reload doesn't undo that.
+  const checkLoadError = useCallback(() => {
+    const loadError = readLoadError(manager);
+
+    if (loadError !== null) {
+      reportError(loadError);
+      setState((current) =>
+        current.error === loadError ? current : { ...current, error: loadError }
+      );
+      return;
+    }
+
+    // With an SDK that can't say, there is nothing to say the failure is over
+    if (!supportsLoadError(manager)) {
+      return;
+    }
+
+    reportedErrorRef.current = null;
+    // A load that worked after a failed preload makes the provider ready
+    setState((current) =>
+      current.error === null ? current : { ...current, isReady: true, error: null }
+    );
   }, [manager, reportError]);
 
   useEffect(() => {
@@ -231,8 +266,9 @@ export function FlagsProvider({
       error: state.error,
       revision: state.revision,
       refresh,
+      checkLoadError,
     }),
-    [resolvedClient, manager, stableContext, stableDefaults, state, refresh]
+    [resolvedClient, manager, stableContext, stableDefaults, state, refresh, checkLoadError]
   );
 
   return <FlagsContext.Provider value={value}>{children}</FlagsContext.Provider>;
