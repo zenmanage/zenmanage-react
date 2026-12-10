@@ -87,7 +87,7 @@ Props:
 - `context?`: base `Context` to evaluate with
 - `defaults?`: `DefaultsCollection` fallback values, used by reads that don't name a default of their own. See [Provider Defaults](#provider-defaults)
 - `preload?`: preload all flags on mount (default: `true`)
-- `onError?`: preload/refresh error callback
+- `onError?`: called once for each failed rules load or refresh. See [When The API Is Unreachable](#when-the-api-is-unreachable)
 
 Pass either `client` or `environmentToken`. Without one, the provider throws.
 
@@ -105,7 +105,7 @@ const { value, flag, isLoading, error, refresh } = useFlag('checkout-v2', false)
 
 - `value` is the default until the flag resolves, and again if evaluation fails
 - `isLoading` is `true` until the first value for that key lands
-- `error` is set when evaluation failed or a `refresh()` failed. `value` falls back to your default in that case
+- `error` is set when evaluation failed, the rules didn't load, or a `refresh()` failed. `value` falls back to your default in that case
 - `refresh()` re-fetches rules from the API. Every mounted hook re-evaluates and keeps showing its last value while it does
 
 `useFlag('k', false).value` is typed `boolean`, and `useFlag('k', 'control').value` is `string`. Not the literals `false` and `'control'`.
@@ -252,9 +252,11 @@ function CheckoutExperience() {
 
 ### When The API Is Unreachable
 
-`@zenmanage/sdk` falls back to your defaults. Hooks and components resolve to their default with no error, so a flag outage doesn't take your UI down. That's the default named on the read, or, for `useVariant`, `FlagGate` and `withFlag` without one, the entry in the provider's [`defaults`](#provider-defaults).
+`@zenmanage/sdk` falls back to your defaults. Hooks and components resolve to their default, so a flag outage doesn't take your UI down. That's the default named on the read, or, for `useVariant`, `FlagGate` and `withFlag` without one, the entry in the provider's [`defaults`](#provider-defaults).
 
-`refresh()` is the exception. It throws, sets `error` on the provider and every hook, and calls `onError`, so you can show a retry:
+The failed load is reported, not thrown. `error` is set on the provider and on every hook, `onError` is called once for that failure, loading ends, and `isReady` stays `false`. A later load that works clears `error`. This needs `@zenmanage/sdk` 5.2.0 or later: with an older release the defaults are served and the failure goes unreported.
+
+`refresh()` also reports a failure that way, and in addition it throws, so you can show a retry:
 
 ```tsx
 const { refresh, error } = useFlagsContext();
