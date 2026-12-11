@@ -1,5 +1,11 @@
 # @zenmanage/react
 
+## 3.2.1
+
+### Patch Changes
+
+- Updated the development dependency `prettier` (3.10.1 to 3.10.2) and the `actions/setup-node` action (7.1.0 to 7.2.0) that CI and publishing use. These updates don't change the code or what you install.
+
 ## 3.2.0
 
 ### Minor Changes
