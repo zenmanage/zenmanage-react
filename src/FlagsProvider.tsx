@@ -19,6 +19,22 @@ function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
+/**
+ * Why the manager's last rules load failed. `all()` and `single()` never throw for a failed load:
+ * they serve defaults, so this is the only way to see it. `getLoadError()` is in
+ * `@zenmanage/sdk` 5.2.0 and later; with an older SDK there is nothing to read, and a failed
+ * load goes unreported as before.
+ */
+function readLoadError(manager: object): Error | null {
+  const { getLoadError } = manager as { getLoadError?: () => Error | null };
+
+  return typeof getLoadError === 'function' ? (getLoadError.call(manager) ?? null) : null;
+}
+
+function supportsLoadError(manager: object): boolean {
+  return typeof (manager as { getLoadError?: unknown }).getLoadError === 'function';
+}
+
 function describeContext(context: Context | undefined): string {
   return context === undefined ? '' : JSON.stringify(context);
 }
@@ -61,6 +77,19 @@ export function FlagsProvider({
   useEffect(() => {
     onErrorRef.current = onError;
   }, [onError]);
+
+  // The SDK returns the same error object until a later attempt replaces it or a load succeeds,
+  // so a failure is reported once however many times the provider reads it (a re-prime for a new
+  // context, a refresh, React StrictMode running the effect twice).
+  const reportedErrorRef = useRef<Error | null>(null);
+  const reportError = useCallback((error: Error) => {
+    if (reportedErrorRef.current === error) {
+      return;
+    }
+
+    reportedErrorRef.current = error;
+    onErrorRef.current?.(error);
+  }, []);
 
   const resolvedClient = useMemo(() => {
     if (client) {
@@ -120,6 +149,7 @@ export function FlagsProvider({
   const refresh = useCallback(async () => {
     try {
       await manager.refreshRules();
+      reportedErrorRef.current = null;
       setState((current) => ({
         ...current,
         isReady: true,
@@ -127,12 +157,43 @@ export function FlagsProvider({
         revision: current.revision + 1,
       }));
     } catch (error) {
-      const resolvedError = toError(error);
-      onErrorRef.current?.(resolvedError);
+      // The SDK keeps the error of the failed refresh for `getLoadError()`. A value that isn't an
+      // `Error` is wrapped there, so use that object: the failure then isn't reported twice.
+      const resolvedError =
+        error instanceof Error ? error : (readLoadError(manager) ?? toError(error));
+      reportError(resolvedError);
       setState((current) => ({ ...current, error: resolvedError }));
       throw resolvedError;
     }
-  }, [manager]);
+  }, [manager, reportError]);
+
+  // A read can load the rules: the first one with `preload` off, and the first one after
+  // `cacheTtl` has passed. That load fails the same way the preload does, without throwing, so
+  // the hooks ask after each read. A failure is reported once; a load that worked clears it. It
+  // sets `error` only: `isReady` stays as it was, because the hooks are already showing
+  // defaults, or the old rules the SDK keeps serving, and a failed reload doesn't undo that.
+  const checkLoadError = useCallback(() => {
+    const loadError = readLoadError(manager);
+
+    if (loadError !== null) {
+      reportError(loadError);
+      setState((current) =>
+        current.error === loadError ? current : { ...current, error: loadError }
+      );
+      return;
+    }
+
+    // With an SDK that can't say, there is nothing to say the failure is over
+    if (!supportsLoadError(manager)) {
+      return;
+    }
+
+    reportedErrorRef.current = null;
+    // A load that worked after a failed preload makes the provider ready
+    setState((current) =>
+      current.error === null ? current : { ...current, isReady: true, error: null }
+    );
+  }, [manager, reportError]);
 
   useEffect(() => {
     let isDisposed = false;
@@ -156,12 +217,27 @@ export function FlagsProvider({
       try {
         await manager.all();
         if (!isDisposed) {
-          setState((current) => ({ ...current, isLoading: false, isReady: true, error: null }));
+          // `all()` served defaults if the rules didn't load. The reads still work, but the
+          // failure is the provider's error, the same as one thrown here.
+          const loadError = readLoadError(manager);
+
+          if (loadError !== null) {
+            reportError(loadError);
+            setState((current) => ({
+              ...current,
+              isLoading: false,
+              isReady: false,
+              error: loadError,
+            }));
+          } else {
+            reportedErrorRef.current = null;
+            setState((current) => ({ ...current, isLoading: false, isReady: true, error: null }));
+          }
         }
       } catch (error) {
         if (!isDisposed) {
           const resolvedError = toError(error);
-          onErrorRef.current?.(resolvedError);
+          reportError(resolvedError);
           setState((current) => ({
             ...current,
             isLoading: false,
@@ -177,7 +253,7 @@ export function FlagsProvider({
     return () => {
       isDisposed = true;
     };
-  }, [manager, preload]);
+  }, [manager, preload, reportError]);
 
   const value = useMemo(
     () => ({
@@ -190,8 +266,9 @@ export function FlagsProvider({
       error: state.error,
       revision: state.revision,
       refresh,
+      checkLoadError,
     }),
-    [resolvedClient, manager, stableContext, stableDefaults, state, refresh]
+    [resolvedClient, manager, stableContext, stableDefaults, state, refresh, checkLoadError]
   );
 
   return <FlagsContext.Provider value={value}>{children}</FlagsContext.Provider>;
