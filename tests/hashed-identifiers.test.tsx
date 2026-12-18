@@ -446,11 +446,12 @@ describe('FlagGate and withFlag on a hashed rules file', () => {
 });
 
 describe('refresh() on a hashed rules file', () => {
-  it('replaces the marker with the flags, so a new salt matches', async () => {
-    let served = rulesFile(
-      identifierFlags((id) => digest(id, SALT)),
-      marker(SALT)
-    );
+  /** Loads `before`, swaps in `after`, calls refresh(), and returns the variant read before and after. */
+  async function variantAcrossRefresh(
+    before: Record<string, unknown>,
+    after: Record<string, unknown>
+  ): Promise<{ before: string; after: string; error: Error | null }> {
+    let served = before;
     stubFiles(() => served);
 
     const { result } = renderHook(
@@ -458,62 +459,59 @@ describe('refresh() on a hashed rules file', () => {
       { wrapper: providerFor(Context.single('user', 'alice')) }
     );
     await waitFor(() => expect(result.current.value.isLoading).toBe(false));
-    expect(result.current.value.variant).toBe('match');
+    const variantBefore = result.current.value.variant;
 
-    served = rulesFile(
-      identifierFlags((id) => digest(id, OTHER_SALT)),
-      marker(OTHER_SALT)
-    );
+    served = after;
     await act(async () => {
       await result.current.provider.refresh();
     });
+    // The hook re-reads after the refresh: wait for it to settle on the new rules
+    await waitFor(() => expect(result.current.value.isLoading).toBe(false));
 
-    await waitFor(() => expect(result.current.value.variant).toBe('match'));
-    expect(result.current.value.error).toBeNull();
+    return {
+      before: variantBefore,
+      after: result.current.value.variant,
+      error: result.current.value.error,
+    };
+  }
+
+  it('replaces the marker with the flags, so a new salt matches', async () => {
+    const read = await variantAcrossRefresh(
+      rulesFile(
+        identifierFlags((id) => digest(id, SALT)),
+        marker(SALT)
+      ),
+      rulesFile(
+        identifierFlags((id) => digest(id, OTHER_SALT)),
+        marker(OTHER_SALT)
+      )
+    );
+
+    expect(read).toEqual({ before: 'match', after: 'match', error: null });
   });
 
   it('goes back to raw identifiers when the new file has no marker', async () => {
-    let served = rulesFile(identifierFlags(digest), marker());
-    stubFiles(() => served);
-
-    const { result } = renderHook(
-      () => ({ value: useVariant('context-equal', 'fallback'), provider: useFlagsContext() }),
-      { wrapper: providerFor(Context.single('user', 'alice')) }
+    const read = await variantAcrossRefresh(
+      rulesFile(identifierFlags(digest), marker()),
+      rulesFile(identifierFlags(raw), undefined)
     );
-    await waitFor(() => expect(result.current.value.isLoading).toBe(false));
-    expect(result.current.value.variant).toBe('match');
 
-    served = rulesFile(identifierFlags(raw), undefined);
-    await act(async () => {
-      await result.current.provider.refresh();
-    });
-
-    await waitFor(() => expect(result.current.value.variant).toBe('match'));
+    expect(read).toEqual({ before: 'match', after: 'match', error: null });
   });
 
   it('does not match a rule that still lists digests of the old salt', async () => {
-    let served = rulesFile(
-      identifierFlags((id) => digest(id, SALT)),
-      marker(SALT)
-    );
-    stubFiles(() => served);
-
-    const { result } = renderHook(
-      () => ({ value: useVariant('context-equal', 'fallback'), provider: useFlagsContext() }),
-      { wrapper: providerFor(Context.single('user', 'alice')) }
-    );
-    await waitFor(() => expect(result.current.value.isLoading).toBe(false));
-    expect(result.current.value.variant).toBe('match');
-
     // digests made with SALT under a marker that names OTHER_SALT can't match
-    served = rulesFile(
-      identifierFlags((id) => digest(id, SALT)),
-      marker(OTHER_SALT)
+    const read = await variantAcrossRefresh(
+      rulesFile(
+        identifierFlags((id) => digest(id, SALT)),
+        marker(SALT)
+      ),
+      rulesFile(
+        identifierFlags((id) => digest(id, SALT)),
+        marker(OTHER_SALT)
+      )
     );
-    await act(async () => {
-      await result.current.provider.refresh();
-    });
 
-    await waitFor(() => expect(result.current.value.variant).toBe('fallback'));
+    expect(read).toEqual({ before: 'match', after: 'fallback', error: null });
   });
 });
