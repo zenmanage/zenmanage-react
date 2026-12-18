@@ -25,7 +25,7 @@ This package extends [`@zenmanage/sdk`](https://www.npmjs.com/package/@zenmanage
 npm install @zenmanage/react @zenmanage/sdk react
 ```
 
-Requires React 18.2 or newer (React 19 works too) and `@zenmanage/sdk` 4 or 5.
+Requires React 18.2 or newer (React 19 works too) and `@zenmanage/sdk` 5.3 or newer.
 
 ## Key Compatibility
 
@@ -231,6 +231,8 @@ export function App({ user }: { user: { id: string; name: string; plan: string }
   );
 }
 ```
+
+The API can list the identifiers that rules and segments target as hashes, so a client key can't be used to read a list of your users' emails or IDs. Pass the identifier as it is, and don't hash it yourself: `@zenmanage/sdk` hashes the context's identifier the same way before it compares, so the rules match as they do without hashing. That needs `@zenmanage/sdk` 5.3.0 or later, which is why this package requires it. Hashing hides the list, not the people on it: the salt travels with the rules, so someone who already has an email or ID can check it against the file, and guessable identifiers (emails, sequential IDs) can be tested offline. Random IDs hold up; don't treat hashed identifiers as confidential.
 
 ### A/B Testing with `useVariant`
 
