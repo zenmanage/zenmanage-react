@@ -1,5 +1,15 @@
 # @zenmanage/react
 
+## 3.3.0
+
+### Minor Changes
+
+- Rules on a user's identifier and segment membership keep matching when the API hashes identifiers in the flag JSON. Nothing changes in your code: pass the raw identifier in the `FlagsProvider` context as before. This needs `@zenmanage/sdk` 5.3.0 or later, so the peer dependency range is now `^5.3.0` (it was `^4.0.0 || ^5.0.0`).
+
+### Patch Changes
+
+- Updated the development dependencies `eslint-config-prettier` (10.1.9 to 10.2.0), `@typescript-eslint/eslint-plugin` and `@typescript-eslint/parser` (8.74.0 to 8.76.0), `jsdom` (31.0.1 to 31.3.0) and `@types/node` (26.6.11 to 26.6.12), and in the smoke test app `@zenmanage/sdk` (now `^5.2.1`) and `jsdom` (31.0.1 to 31.1.0). These updates don't change the code or what you install.
+
 ## 3.2.1
 
 ### Patch Changes
