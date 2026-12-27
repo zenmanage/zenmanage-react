@@ -1,5 +1,11 @@
 # @zenmanage/react
 
+## 3.3.1
+
+### Patch Changes
+
+- Updated the development dependencies `@types/react` (19.3.3 to 19.3.4), `eslint` (10.16.0 to 10.17.0), `@changesets/cli` (3.1.0 to 3.2.0) and `prettier` (3.10.2 to 3.10.3), in the smoke test app `typescript` (7.0.2 to 7.1.2) and `jsdom` (31.1.0 to 31.3.0), and the `changesets/action` action (2.1.2 to 2.2.0) that publishing uses. These updates don't change the code or what you install.
+
 ## 3.3.0
 
 ### Minor Changes
