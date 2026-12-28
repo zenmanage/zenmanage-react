@@ -1,6 +1,6 @@
 # @zenmanage/react
 
-## [Unreleased]
+## 3.4.0
 
 ### Minor Changes
 
