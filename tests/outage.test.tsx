@@ -1,7 +1,7 @@
 import { StrictMode, type PropsWithChildren, type ReactElement } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Context, DefaultsCollection } from '@zenmanage/sdk';
+import { Context, DefaultsCollection, Zenmanage } from '@zenmanage/sdk';
 import { FlagsProvider } from '../src/FlagsProvider';
 import { useFlagsContext } from '../src/context';
 import { useFlag, useVariant } from '../src/hooks';
@@ -36,6 +36,16 @@ function stringFlag(key: string, value: string): unknown {
     target: { version: `tar_${key}`, value: { version: `val_${key}`, value: { string: value } } },
     rules: [],
   };
+}
+
+function serveRules(flags: unknown[]): void {
+  fetchMock.mockImplementation(async (url: string) =>
+    Response.json(
+      url.includes('/v1/flag-json')
+        ? { data: { cdn: 'https://cdn.example.com', path: '/rules.json' } }
+        : { version: '1', flags }
+    )
+  );
 }
 
 interface Props {
@@ -144,13 +154,7 @@ describe('FlagsProvider in an outage, against the real @zenmanage/sdk', () => {
   });
 
   it('keeps the rules when a refresh() fails, and makes no request for a new context after it', async () => {
-    fetchMock.mockImplementation(async (url: string) =>
-      Response.json(
-        url.includes('/v1/flag-json')
-          ? { data: { cdn: 'https://cdn.example.com', path: '/rules.json' } }
-          : { version: '1', flags: [stringFlag('checkout', 'one-page')] }
-      )
-    );
+    serveRules([stringFlag('checkout', 'one-page')]);
     const { change, result } = renderInOutage();
     await waitFor(() => expect(result.current.checkout.value).toBe('one-page'));
 
@@ -163,5 +167,66 @@ describe('FlagsProvider in an outage, against the real @zenmanage/sdk', () => {
 
     expect(result.current.checkout.value).toBe('one-page');
     expect(fetchMock).toHaveBeenCalledTimes(REQUESTS_PER_FAILED_LOAD);
+  });
+
+  it.each([
+    ['hold flags', [stringFlag('checkout', 'one-page')], 'one-page'],
+    ['hold no flags', [], 'fallback'],
+  ])(
+    'stays ready for a new context or new defaults after a failed refresh(), when the rules %s',
+    async (_, flags, value) => {
+      serveRules(flags);
+      const { change, result } = renderInOutage();
+      await waitFor(() => expect(result.current.provider.isReady).toBe(true));
+
+      fetchMock.mockImplementation(async () => new Response('{}', { status: 500 }));
+      await act(async () => {
+        await expect(result.current.provider.refresh()).rejects.toBeInstanceOf(Error);
+      });
+      const failure = result.current.provider.error;
+
+      for (const next of [{ userId: 'user-2' }, { banner: 'winter' }]) {
+        await change(next);
+        expect(result.current.provider.isReady).toBe(true);
+        expect(result.current.provider.error).toBe(failure);
+        expect(result.current.checkout.value).toBe(value);
+      }
+    }
+  );
+
+  it('stays not ready for a new context or new defaults when no rules ever loaded', async () => {
+    const { settled, change, result } = renderInOutage();
+    await settled();
+    expect(result.current.provider.isReady).toBe(false);
+
+    await change({ userId: 'user-2' });
+    expect(result.current.provider.isReady).toBe(false);
+    await change({ banner: 'winter' });
+    expect(result.current.provider.isReady).toBe(false);
+  });
+
+  it.each([
+    ['is ready when the client loaded rules before the provider mounted', true],
+    ['is not ready, with defaults to serve, when the client never loaded rules', false],
+  ])('%s', async (_, loaded) => {
+    const client = new Zenmanage({ environmentToken: 'cli_test_client_key' });
+    if (loaded) {
+      serveRules([stringFlag('checkout', 'one-page')]);
+      await client.flags().all();
+    }
+    fetchMock.mockImplementation(async () => new Response('{}', { status: 500 }));
+    await expect(client.flags().refreshRules()).rejects.toBeInstanceOf(Error);
+
+    const { result } = renderHook(() => useFlagsContext(), {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <FlagsProvider client={client} defaults={DefaultsCollection.fromObject({ banner: 'x' })}>
+          {children}
+        </FlagsProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.isReady).toBe(loaded);
+    expect(result.current.error).toBeInstanceOf(Error);
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { ConfigBuilder, Zenmanage } from '@zenmanage/sdk';
-import type { Context, DefaultsCollection } from '@zenmanage/sdk';
+import { ConfigBuilder, DefaultsCollection, Zenmanage } from '@zenmanage/sdk';
+import type { Context } from '@zenmanage/sdk';
 import { version as PACKAGE_VERSION } from '../package.json';
 import { FlagsContext } from './context';
 import type { FlagsProviderProps } from './types';
@@ -14,6 +14,13 @@ interface ProviderState {
   error: Error | null;
   revision: number;
 }
+
+/**
+ * Clients whose rules have loaded at least once. `@zenmanage/sdk` keeps loaded rules when a later
+ * load fails, and every manager made from the client shares them, so a new context or new defaults
+ * still has rules to answer from. A list of flags alone can't say so: rules may hold no flags.
+ */
+const clientsWithRules = new WeakSet<Zenmanage>();
 
 function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
@@ -148,6 +155,7 @@ export function FlagsProvider({
   const refresh = useCallback(async () => {
     try {
       await manager.refreshRules();
+      clientsWithRules.add(resolvedClient);
       reportedErrorRef.current = null;
       setState((current) => ({
         ...current,
@@ -164,7 +172,7 @@ export function FlagsProvider({
       setState((current) => ({ ...current, error: resolvedError }));
       throw resolvedError;
     }
-  }, [manager, reportError]);
+  }, [resolvedClient, manager, reportError]);
 
   // A read can load the rules: the first one with `preload` off, and the first one after
   // `cacheTtl` has passed. That load fails the same way the preload does, without throwing, so
@@ -187,12 +195,13 @@ export function FlagsProvider({
       return;
     }
 
+    clientsWithRules.add(resolvedClient);
     reportedErrorRef.current = null;
     // A load that worked after a failed preload makes the provider ready
     setState((current) =>
       current.error === null ? current : { ...current, isReady: true, error: null }
     );
-  }, [manager, reportError]);
+  }, [resolvedClient, manager, reportError]);
 
   useEffect(() => {
     let isDisposed = false;
@@ -214,18 +223,29 @@ export function FlagsProvider({
       );
 
       try {
-        await manager.all();
-        if (!isDisposed) {
-          // `all()` served defaults if the rules didn't load. The reads still work, but the
-          // failure is the provider's error, the same as one thrown here.
-          const loadError = readLoadError(manager);
+        const flags = await manager.all();
+        // `all()` served defaults if the rules didn't load. The reads still work, but the
+        // failure is the provider's error, the same as one thrown here.
+        const loadError = readLoadError(manager);
 
+        if (loadError === null) {
+          clientsWithRules.add(resolvedClient);
+        }
+
+        // With rules from an earlier load the provider is ready all the same. That load may have
+        // been made outside a provider: then a copy without defaults lists the rules' flags.
+        const isReady =
+          clientsWithRules.has(resolvedClient) ||
+          (flags.length > 0 &&
+            (await manager.withDefaults(new DefaultsCollection()).all()).length > 0);
+
+        if (!isDisposed) {
           if (loadError !== null) {
             reportError(loadError);
             setState((current) => ({
               ...current,
               isLoading: false,
-              isReady: false,
+              isReady,
               error: loadError,
             }));
           } else {
@@ -252,7 +272,7 @@ export function FlagsProvider({
     return () => {
       isDisposed = true;
     };
-  }, [manager, preload, reportError]);
+  }, [resolvedClient, manager, preload, reportError]);
 
   const value = useMemo(
     () => ({
