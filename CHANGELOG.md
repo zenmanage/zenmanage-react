@@ -1,5 +1,12 @@
 # @zenmanage/react
 
+## [Unreleased]
+
+### Minor Changes
+
+- This package now needs `@zenmanage/sdk` 5.4.0 or later, so the peer dependency range is `^5.4.0` (it was `^5.3.0`). Update both together. (ZEN-2335)
+- When a `refresh()` fails, hooks and components keep the values from the rules they already have. Before, they could fall back to your defaults. This comes with `@zenmanage/sdk` 5.4.0. (ZEN-2335)
+
 ## 3.3.1
 
 ### Patch Changes

@@ -21,9 +21,8 @@ function toError(error: unknown): Error {
 
 /**
  * Why the manager's last rules load failed. `all()` and `single()` never throw for a failed load:
- * they serve defaults, so this is the only way to see it. `getLoadError()` is in
- * `@zenmanage/sdk` 5.2.0 and later; with an older SDK there is nothing to read, and a failed
- * load goes unreported as before.
+ * they serve defaults, so this is the only way to see it. A mock manager in an app's tests may have
+ * no `getLoadError()`: then there is nothing to read, and no failure is reported.
  */
 function readLoadError(manager: object): Error | null {
   const { getLoadError } = manager as { getLoadError?: () => Error | null };
@@ -183,7 +182,7 @@ export function FlagsProvider({
       return;
     }
 
-    // With an SDK that can't say, there is nothing to say the failure is over
+    // With a mock manager that can't say, there is nothing to say the failure is over
     if (!supportsLoadError(manager)) {
       return;
     }

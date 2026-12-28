@@ -8,7 +8,7 @@ import { useFlag } from '../src/hooks';
 import { createMockClient, createMockManager, createWrapper } from './test-utils';
 
 // `all()` and `single()` in @zenmanage/sdk never throw for a failed rules load: they serve
-// defaults. `FlagManager.getLoadError()` (5.2.0 and later) is how the provider learns it failed.
+// defaults. `FlagManager.getLoadError()` is how the provider learns it failed.
 
 function Probe(): ReactElement {
   const state = useFlagsContext();
@@ -113,7 +113,7 @@ describe('FlagsProvider with a failed rules load', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it('reports nothing with an SDK that has no getLoadError()', async () => {
+  it('reports nothing with a mock manager that has no getLoadError()', async () => {
     const manager = createMockManager({ checkout: true });
     const onError = vi.fn();
 
@@ -415,7 +415,7 @@ describe('FlagsProvider with a rules load that a read triggers', () => {
     expect(getByTestId('error').textContent).toBe('none');
   });
 
-  it('reports nothing for reads with an SDK that has no getLoadError()', async () => {
+  it('reports nothing for reads with a mock manager that has no getLoadError()', async () => {
     const manager = createMockManager({ checkout: true });
     const onError = vi.fn();
 
