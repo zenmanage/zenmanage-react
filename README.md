@@ -25,7 +25,7 @@ This package extends [`@zenmanage/sdk`](https://www.npmjs.com/package/@zenmanage
 npm install @zenmanage/react @zenmanage/sdk react
 ```
 
-Requires React 18.2 or newer (React 19 works too) and `@zenmanage/sdk` 5.3 or newer.
+Requires React 18.2 or newer (React 19 works too) and `@zenmanage/sdk` 5.4 or newer.
 
 ## Key Compatibility
 
@@ -232,7 +232,7 @@ export function App({ user }: { user: { id: string; name: string; plan: string }
 }
 ```
 
-The API can list the identifiers that rules and segments target as hashes, so a client key can't be used to read a list of your users' emails or IDs. Pass the identifier as it is, and don't hash it yourself: `@zenmanage/sdk` hashes the context's identifier the same way before it compares, so the rules match as they do without hashing. That needs `@zenmanage/sdk` 5.3.0 or later, which is why this package requires it. Hashing hides the list, not the people on it: the salt travels with the rules, so someone who already has an email or ID can check it against the file, and guessable identifiers (emails, sequential IDs) can be tested offline. Random IDs hold up; don't treat hashed identifiers as confidential.
+The API can list the identifiers that rules and segments target as hashes, so a client key can't be used to read a list of your users' emails or IDs. Pass the identifier as it is, and don't hash it yourself: `@zenmanage/sdk` hashes the context's identifier the same way before it compares, so the rules match as they do without hashing. Hashing hides the list, not the people on it: the salt travels with the rules, so someone who already has an email or ID can check it against the file, and guessable identifiers (emails, sequential IDs) can be tested offline. Random IDs hold up; don't treat hashed identifiers as confidential.
 
 ### A/B Testing with `useVariant`
 
@@ -256,7 +256,9 @@ function CheckoutExperience() {
 
 `@zenmanage/sdk` falls back to your defaults. Hooks and components resolve to their default, so a flag outage doesn't take your UI down. That's the default named on the read, or, for `useVariant`, `FlagGate` and `withFlag` without one, the entry in the provider's [`defaults`](#provider-defaults).
 
-The failed load is reported, not thrown. `error` is set on the provider and on every hook, `onError` is called once for that failure, loading ends, and `isReady` stays `false`. This covers the preload, a load that a hook's first read makes when you turn `preload` off, and the reload that the next read makes after `cacheTtl` has passed. Only the preload sets `isReady` to `false`: a read that fails to load, or to reload, sets `error` and leaves `isReady` alone, because the hooks are already showing your defaults, or the old rules `@zenmanage/sdk` keeps serving. A later load that works clears `error` (and makes a provider whose preload failed ready). This needs `@zenmanage/sdk` 5.2.0 or later: with an older release the defaults are served and the failure goes unreported.
+The failed load is reported, not thrown. `error` is set on the provider and on every hook, `onError` is called once for that failure, loading ends, and `isReady` stays `false`. This covers the preload, a load that a hook's first read makes when you turn `preload` off, and the reload that the next read makes after `cacheTtl` has passed. Only the preload sets `isReady` to `false`: a read that fails to load, or to reload, sets `error` and leaves `isReady` alone, because the hooks are already showing your defaults, or the old rules `@zenmanage/sdk` keeps serving. A later load that works clears `error` (and makes a provider whose preload failed ready).
+
+After a failed load, `@zenmanage/sdk` waits 30 seconds (or `cacheTtl`, if that is shorter) before a read asks the API again. A new `context` or new `defaults` on the provider doesn't start another request during that wait. `refresh()` doesn't wait.
 
 `refresh()` reports a failure the same way, and in addition it throws, so you can show a retry. It leaves `isReady` as it was, since the old rules are still served:
 
